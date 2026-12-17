@@ -1,10 +1,14 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DatabaseModule } from './database/database.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HealthModule } from './modules/health/health.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { MailModule } from './modules/mail/mail.module';
 
 // Banco de preguntas
 import { MateriasModule } from './modules/materias/materias.module';
@@ -41,6 +45,9 @@ import { EventosPagoModule } from './modules/eventos-pago/eventos-pago.module';
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    // Límite global de peticiones (defensa básica anti-abuso): 100 por minuto.
+    // Endpoints sensibles como login aplican un límite más estricto encima.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
@@ -62,6 +69,8 @@ import { EventosPagoModule } from './modules/eventos-pago/eventos-pago.module';
     }),
     DatabaseModule,
     HealthModule,
+    MailModule,
+    AuthModule,
 
     // Banco de preguntas
     MateriasModule,
@@ -94,6 +103,10 @@ import { EventosPagoModule } from './modules/eventos-pago/eventos-pago.module';
     EventosPagoModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Activa el límite de peticiones en toda la aplicación.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}
